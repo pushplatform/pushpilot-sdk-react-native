@@ -1,15 +1,15 @@
 {
   "android": {
     "repository": "pushplatform/pushpilot-sdk-android",
-    "commit": "aa58a52d858d333222285c96722e4d9a8ac46854",
+    "commit": "804a91f1b6e036172803ad7e4351d5f78474a0e6",
     "group": "ru.pushplatform",
     "artifact": "sdk-android",
-    "version": "2.0.4"
+    "version": "2.0.5"
   },
   "ios": {
     "repository": "pushplatform/pushpilot-sdk-ios",
-    "commit": "78cbcf0f3a6d7b2c60393cf1ef9fb96364018fea",
+    "commit": "0dd04f39c668302f340ffb36bd7172ad0783f751",
     "pod": "PushPlatformSDK",
-    "version": "2.0.3"
+    "version": "2.0.4"
   }
 }
