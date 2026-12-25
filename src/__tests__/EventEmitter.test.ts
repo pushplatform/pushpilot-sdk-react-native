@@ -67,12 +67,12 @@ describe('Event Emitter and Notifications', () => {
         installationId: 'test-install-fail',
         success: false,
         type: 'fcm',
-        error: 'NETWORK_ERROR: Network request failed',
+        error: { code: 'NETWORK_ERROR', message: 'Network request failed' },
       };
       listenerCallback(update);
 
       expect(callback).toHaveBeenCalledWith(update);
-      expect(callback.mock.calls[0][0].error).toContain('NETWORK_ERROR');
+      expect(callback.mock.calls[0][0].error.code).toBe('NETWORK_ERROR');
     });
 
     test('should handle multiple listeners', () => {

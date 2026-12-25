@@ -118,6 +118,7 @@ class PushPlatformModule(reactContext: ReactApplicationContext) :
                 return promise.reject("INVALID_CONFIG", "foregroundBannerFallback must be a non-negative number of seconds")
             }
 
+            pushPlatform.setDiagnosticWrapper("rn_android", "2.0.6")
             pushPlatform.initialize(
                 reactApplicationContext,
                 PushPlatform.InitializeOptions(applicationId, url, environment, debugMode, foregroundBannerFallback),

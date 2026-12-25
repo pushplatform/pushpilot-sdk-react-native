@@ -102,7 +102,9 @@ export class PushPlatform {
     } catch (error) {
       Logger.error('SDK initialization failed', error);
       throw new SDKError(
-        ErrorCode.UNKNOWN_ERROR,
+        error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+          ? error.code
+          : ErrorCode.UNKNOWN_ERROR,
         `Initialization failed: ${String(error)}`,
         { originalError: String(error) }
       );
@@ -301,16 +303,15 @@ export class PushPlatform {
   /**
    * Add listener for registration updated event
    *
-   * Fired when push token registration completes successfully.
-   * Note: Token value is NOT exposed to JavaScript (security).
+   * Fired on success or failure. A successful update may include a device token.
    *
-   * @param callback - Callback function (no parameters)
+   * @param callback - Receives a RegistrationUpdate
    * @returns Subscription handle to remove listener
    *
    * @example
    * ```typescript
-   * const subscription = PushPlatform.onRegistrationUpdated(() => {
-   *   console.log('Push registration updated');
+   * const subscription = PushPlatform.onRegistrationUpdated(update => {
+   *   if (!update.success) console.warn(update.error.code);
    * });
    *
    * // Later: remove listener

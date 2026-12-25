@@ -1,7 +1,7 @@
 # PushPilot React Native SDK
 
 PushPilot подключает push-уведомления к приложениям React Native на iOS и Android:
-регистрирует установку и токен устройства, запрашивает разрешения и передаёт
+регистрирует установку и токен устройства, запрашивает разрешения и передает
 события получения и открытия уведомлений. В пакет входят native SDK и Expo plugin.
 
 ## Формы инициализации
@@ -21,7 +21,7 @@ await PushPlatform.initialize('YOUR_APPLICATION_UUID');
 ## Установка
 
 ```sh
-npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.5/pushplatform-react-native-2.0.5.tgz
+npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.6/pushplatform-react-native-2.0.6.tgz
 ```
 
 Для Expo используйте development build или EAS build. Expo Go не содержит
@@ -110,7 +110,7 @@ class NotificationService: UNNotificationServiceExtension {
 }
 ```
 
-Extension не меняет баннер. Приложение при `initialize` само пишет в App Group адрес сервера, application id и subscription id.
+Extension не меняет баннер. При инициализации SDK сохраняет идентификаторы приложения и подписки в App Group.
 
 ## Минимальный пример
 
@@ -170,9 +170,8 @@ export function requestPushPermission() {
   Показ и background/silent поведение зависят от ОС, payload, Doze и ограничений
   производителя устройства. JavaScript callback не является гарантией доставки.
 - В существующем Objective-C AppDelegate требуется ручная передача APNs callbacks.
-  VoIP/PushKit/CallKit требует отдельной native интеграции; Expo plugin её не настраивает.
-- Для локального API на Android emulator используйте доступный адрес хоста,
-  а не `127.0.0.1`. Development APNs и production APNs требуют соответствующего
+  VoIP/PushKit/CallKit требует отдельной native интеграции; Expo plugin ее не настраивает.
+- Development APNs и production APNs требуют соответствующего
   окружения приложения и сервера.
 
 ## Совместимость
@@ -196,14 +195,14 @@ RN SDK использует native Device Registry; опция `browserAuth` Web
 
 Лицензия: [MIT](https://github.com/pushplatform/pushpilot-sdk-react-native/blob/main/LICENSE).
 
-### Текущая поставка · 2.0.5
+### Текущая поставка · 2.0.6
 
-Обновление: `npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.5/pushplatform-react-native-2.0.5.tgz`, затем в `ios` — `pod update PushPlatform PushPlatformSDK PushPlatformExtension --repo-update`. Сохраняйте Podfile.lock; используйте `bundle exec`, если CocoaPods управляется Bundler. Для Expo повторите prebuild и нативную сборку.
+Обновление: `npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.6/pushplatform-react-native-2.0.6.tgz`, затем в `ios` — `pod update PushPlatform PushPlatformSDK PushPlatformExtension --repo-update`. Сохраняйте Podfile.lock; используйте `bundle exec`, если CocoaPods управляется Bundler. Для Expo повторите prebuild и нативную сборку.
 
 `initialize` принимает UUID приложения или options с `applicationId` и `debugMode`; секретный ключ не требуется. Основные нативные SDK подключаются транзитивно через npm-пакет, отдельные app-level записи в Podfile не нужны. Для Notification Service Extension используйте отдельный target из инструкции выше.
 
 
-Открытие уведомления нативный SDK сообщает сам: при клике, в том числе при холодном старте, он отправляет `PUT /notifications/{id}`; до `initialize` открытие ждёт в очереди. В `onNotificationOpened` и `onNotificationWillDisplay` у уведомления есть необязательный `notificationId` — id из ответа `POST /notifications`. Экспорты пакета не изменились: только `PushPlatform`, `SDKError`, `ErrorCode` и типы.
+Открытие уведомления нативный SDK сообщает сам: при клике, в том числе при холодном старте, он отправляет `PUT /notifications/{id}`; до `initialize` открытие ждет в очереди. В `onNotificationOpened` и `onNotificationWillDisplay` у уведомления есть необязательный `notificationId` — id из ответа `POST /notifications`. Экспорты пакета не изменились: только `PushPlatform`, `SDKError`, `ErrorCode` и типы.
 
 ### Unified applications
 
@@ -212,3 +211,15 @@ Omit `environment` during initialization. iOS derives APNs transport from the si
 Native SDKs report actual model, OS/SDK/app version, language, time zone, permission and physical/simulator/emulator kind (unknown where unavailable). Test subscription is an independent console marker. Metadata refreshes on foreground and permission changes.
 
 Подробности перехода 2.0 и нативных звонков: [MIGRATION_2.md](docs/MIGRATION_2.md).
+
+## Диагностика
+
+Откройте «Разработка → Диагностика → SDK» в кабинете PushPilot. Отчет включает ID приложения, платформу, код ошибки и версии SDK, приложения и ОС при наличии. В отчет не включаются токены, содержимое уведомлений, текст исключения и ID устройства. Одинаковый код отправляется не чаще раза в 15 минут в рамках одного процесса. Повторы при сбое сети хранятся в памяти.
+
+```ts
+const subscription = PushPlatform.onRegistrationUpdated(update => {
+  if (!update.success) console.warn(update.error.code);
+});
+// При завершении работы с обработчиком
+subscription.remove();
+```

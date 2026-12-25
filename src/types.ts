@@ -33,7 +33,7 @@ export interface PushPlatformConfig {
   /** Backend application UUID. */
   applicationId: string;
 
-  /** Server address. Omitted requests use https://api.pushpilot.ru. */
+  /** @hidden */
   url?: string;
 
   /** Ignored. The public SDK does not send an API key. */
@@ -200,30 +200,10 @@ export class SDKError extends Error {
 /**
  * Registration update payload (when device token is registered or updated)
  */
-export interface RegistrationUpdate {
-  /**
-   * Installation ID (UUID v4)
-   */
-  installationId: string;
-
-  /**
-   * Platform type (apns or fcm)
-   */
-  type: 'apns' | 'fcm';
-
-  /**
-   * Whether registration succeeded
-   */
-  success: boolean;
-
-  /** Device token when registration succeeded. */
-  token?: string;
-
-  /**
-   * Error message if registration failed
-   */
-  error?: string;
-}
+export type RegistrationUpdate =
+  | { success: true; type: 'apns' | 'fcm' | 'voip'; installationId?: string; token?: string; error?: never }
+  | { success: false; type?: 'apns' | 'fcm' | 'voip'; installationId?: string; token?: never;
+      error: { code: string; message: string } };
 
 export interface NotificationWillDisplayEvent {
   notification: PushNotification;

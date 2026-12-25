@@ -1,3 +1,7 @@
+# 2.0.6 — 2026-12-24
+
+- Исправлены типы событий регистрации и передача кода ошибки инициализации. Диагностика использует Android 2.0.5 и iOS 2.0.4.
+
 # 2.0.5 — 2026-11-09
 
 - Android-зависимость обновлена до `ru.pushplatform:sdk-android:2.0.4`: первый initialize заменяет автоматически восстановленную конфигурацию, устаревшие ответы не перезаписывают новую регистрацию.
@@ -7,7 +11,7 @@
 # 2.0.4 — 2026-11-08
 
 - Android SDK, iOS SDK и Notification Service Extension обновлены до 2.0.3.
-- iOS-проверки установки и обновления используют CocoaPods CDN без подмены зависимостей Git-источниками. Выпуск блокируется, если любой нативный пакет ещё не опубликован.
+- iOS-проверки установки и обновления используют CocoaPods CDN без подмены зависимостей Git-источниками. Выпуск блокируется, если любой нативный пакет еще не опубликован.
 - В npm-пакет включены те же Android-артефакты, которые доступны обычным Maven-потребителям.
 
 # 2.0.3 — 2026-11-08
@@ -20,8 +24,8 @@
 # 2.0.2 — 2026-11-08
 
 - Упрощены инструкции React Native/Expo: основные native SDK подключаются транзитивно, отдельные app-level pod-записи не нужны.
-- Для NSE приведён отдельный target с PushPlatformExtension совместимой ветки 2.x.
-- Примеры initialize показывают UUID и options с applicationId/debugMode без адреса сервера.
+- Для NSE приведен отдельный target с PushPlatformExtension совместимой ветки 2.x.
+- Примеры initialize показывают UUID и options с applicationId/debugMode.
 - Нативные зависимости остаются на опубликованной версии 2.0.1; функциональное поведение SDK не менялось.
 
 # 1.3.14 — 2026-11-05
@@ -38,7 +42,7 @@ Align package/native dependency versions, installation instructions and producti
 
 # 1.3.12 — 2026-11-05
 
-- Один режим storage: custom `url` больше не ставит `environment: development` (default production). Native pin: `PushPlatformSDK` **1.2.11** + `PushPlatformExtension` / `sdk-android` 1.2.5 (git-тег `v1.2.11`; Trunk read-only).
+- Регистрация по умолчанию использует production. Native pin: `PushPlatformSDK` **1.2.11** + `PushPlatformExtension` / `sdk-android` 1.2.5 (git-тег `v1.2.11`; Trunk read-only).
 
 # 1.3.11 — 2026-11-04
 
@@ -60,7 +64,7 @@ Align package/native dependency versions, installation instructions and producti
 
 # 1.3.7 — 2026-11-04
 
-- iOS-мост зависит от `PushPlatformSDK` 1.2.8 (`PushPlatformExtension` для NSE). CocoaPods Trunk сейчас не принимает новые specs — CI и bare Podfile резолвят native SDK с публичного git-тега `v1.2.8` (Expo — `:path => native/ios`). Android остаётся `sdk-android` 1.2.5.
+- iOS-мост зависит от `PushPlatformSDK` 1.2.8 (`PushPlatformExtension` для NSE). CocoaPods Trunk сейчас не принимает новые specs — CI и bare Podfile резолвят native SDK с публичного git-тега `v1.2.8` (Expo — `:path => native/ios`). Android остается `sdk-android` 1.2.5.
 
 # 1.3.6 — 2026-11-03
 
@@ -70,7 +74,7 @@ Align package/native dependency versions, installation instructions and producti
 
 - Нативные SDK сбрасывают бейдж при входе, подтверждают получение и отправляют сессию. Новых вызовов из JavaScript нет. Экспорты пакета не изменились.
 - Expo plugin записывает App Group `group.<bundle id>.pushplatform`. Target Notification Service Extension и тот же App Group на extension добавляет владелец приложения из `Sources/PushPlatformNotificationService/NotificationService.swift`. Без target баннер есть, а `received` при закрытом приложении нет.
-- Зависит от опубликованного `PushPlatformSDK` 1.2.6 и `sdk-android` 1.2.5. CocoaPods trunk до 6 ноября не принимает `PushPlatformSDK` 1.2.7, поэтому iOS-мост остаётся на поде, который уже есть в CDN.
+- Зависит от опубликованного `PushPlatformSDK` 1.2.6 и `sdk-android` 1.2.5. CocoaPods trunk до 6 ноября не принимает `PushPlatformSDK` 1.2.7, поэтому iOS-мост остается на поде, который уже есть в CDN.
 
 # 1.3.4 — 2026-11-02
 
@@ -82,13 +86,13 @@ Align package/native dependency versions, installation instructions and producti
 
 # 1.3.3 — 2026-11-02
 
-- `foregroundBannerFallback` в объекте `initialize` задаёт секунды запасного системного баннера. Строка application id его не передаёт.
+- `foregroundBannerFallback` в объекте `initialize` задает секунды запасного системного баннера. Строка application id его не передает.
 - Зависит от `PushPlatformSDK` 1.2.5 и `sdk-android` 1.2.3.
 
 # 1.3.2 — 2026-11-02
 
-- Адрес только `url`. Старое имя адреса удалено из моста, контрактных тестов и примеров.
-- Показ ждёт обработчик без восьмисекундного таймера.
+- Из моста, контрактных тестов и примеров удалено устаревшее имя параметра инициализации.
+- Показ ждет обработчик без восьмисекундного таймера.
 - Зависит от `PushPlatformSDK` 1.2.4 и `sdk-android` 1.2.2.
 
 # 1.3.1 — 2026-11-02
@@ -127,9 +131,9 @@ This version was not published to npm. `latest` stayed on 1.1.0.
 
 ## 1.0.2 — 2026-10-31
 
-- Android native SDK обновлён до 1.0.1: при configure автоматически запрашивается текущий FCM-токен, ранние callback дожидаются регистрации установки; development/production и package name передаются из приложения.
+- Android native SDK обновлен до 1.0.1: при configure автоматически запрашивается текущий FCM-токен, ранние callback дожидаются регистрации установки; development/production и package name передаются из приложения.
 - Никакого ручного API-обхода для первоначального токена. Нативные события успешной/неуспешной регистрации сохраняют прежний контракт и не раскрывают токен в JS/Dart.
-- iOS SDK и публичные методы обёртки не менялись.
+- iOS SDK и публичные методы обертки не менялись.
 
 All notable changes to this project will be documented in this file.
 

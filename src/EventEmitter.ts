@@ -76,8 +76,8 @@ export class EventEmitter {
   /**
    * Add listener for registration updated event
    *
-   * Fired when push token registration completes successfully.
-   * Note: Token value is NOT passed to JavaScript (security).
+   * Fired when push token registration succeeds or fails.
+   * A successful update may include a device token.
    */
   static onRegistrationUpdated(callback: (update: RegistrationUpdate) => void): Subscription {
     const subscription = listen(

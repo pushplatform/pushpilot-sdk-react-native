@@ -3,7 +3,7 @@
 Установите пакет из npm:
 
 ```sh
-npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.5/pushplatform-react-native-2.0.5.tgz
+npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.6/pushplatform-react-native-2.0.6.tgz
 ```
 
 Версии нативных iOS и Android SDK определяются зависимостями npm-пакета.
@@ -35,7 +35,7 @@ npx expo install expo-dev-client
 Замените UUID на приложение PushPilot и укажите настоящий Firebase config.
 Затем `npx expo prebuild`, `npx expo run:android` / `npx expo run:ios`.
 Expo Go не содержит native bridge. Для production iOS используйте правильный
-APNs entitlement/signing profile. В `initialize()` передайте application id. Секретный ключ в клиент не кладётся.
+APNs entitlement/signing profile. В `initialize()` передайте application id. Секретный ключ в клиент не кладется.
 
 Для EAS настройте development/production profile и app credentials. npm-пакет
 попадает в remote build обычной установкой dependencies из публичного npm.
@@ -90,7 +90,7 @@ maven {
 }
 ```
 
-При обновлении до 2.0.5 замените в существующем фильтре SDK группу
+При переходе с версий до 2.0.5 замените в существующем фильтре SDK группу
 `com.pushplatform` на `ru.pushplatform`. Expo plugin обновляет созданный им блок
 автоматически при повторном prebuild. Java/Kotlin imports не меняются.
 
@@ -100,11 +100,11 @@ maven {
 `RepositoriesMode.FAIL_ON_PROJECT_REPOS`.
 
 Подключите Google Services Gradle plugin и настоящий `app/google-services.json`.
-В SDK уже есть FCM service; токены не передаются в JavaScript.
+В SDK уже есть сервис FCM. При успешной регистрации событие может содержать токен. Не выводите токен в лог.
 
 ## iOS Notification Service Extension
 
-Нужен, чтобы `received` ушёл, когда приложение закрыто. Баннер без него показывается. Plugin и autolinking target не создают.
+Нужен, чтобы `received` ушел, когда приложение закрыто. Баннер без него показывается. Plugin и autolinking target не создают.
 
 1. **File → New → Target → Notification Service Extension**. **Don't Activate**. Deployment Target как у приложения, не ниже iOS 13.
 2. Bundle ID: `<bundle id приложения>.PushPlatformNotificationService`.
