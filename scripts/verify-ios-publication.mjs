@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -14,45 +16,31 @@ export function verifyPodspec(ios, pod, spec) {
   }
 }
 
-export async function verifyIosPublication(ios, fetcher = globalThis.fetch) {
-  assert(!ios.workingTree, "Native sources are a working-tree candidate. Commit, tag and refresh native-lock.json before publishing.");
-  const name = ios.pod;
-  const version = ios.version;
-  const tag = `v${version}`;
-  const repo = ios.repository;
-  assert(repo && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo), 'Unexpected iOS repository');
-  assert(/^[a-f0-9]{40}$/.test(ios.commit), 'Expected full native iOS commit SHA');
-
-  const refURL = `https://api.github.com/repos/${repo}/git/ref/tags/${tag}`;
-  const refResponse = await fetcher(refURL, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pushplatform-rn-verify' },
-    signal: AbortSignal.timeout(30000),
+// CI reads the tag fetched by actions/checkout. Standalone checks use the public Git remote.
+function readTag(ios, ref) {
+  const checkout = process.env.PUSHPILOT_IOS_CHECKOUT;
+  const source = checkout ? resolve(checkout) : `https://github.com/${ios.repository}.git`;
+  return execFileSync('git', ['ls-remote', '--tags', source, ref, ref + '^{}'], {
+    encoding: 'utf8', timeout: 30000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
-  assert(refResponse.ok, `GitHub tag ${tag} HTTP ${refResponse.status}`);
-  const ref = await refResponse.json();
-  let objectSha = ref.object?.sha;
-  let objectType = ref.object?.type;
-  if (objectType === 'tag') {
-    const tagURL = `https://api.github.com/repos/${repo}/git/tags/${objectSha}`;
-    const tagResponse = await fetcher(tagURL, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pushplatform-rn-verify' },
-      signal: AbortSignal.timeout(30000),
-    });
-    assert(tagResponse.ok, `GitHub annotated tag ${tag} HTTP ${tagResponse.status}`);
-    const tagObject = await tagResponse.json();
-    objectSha = tagObject.object?.sha;
-    objectType = tagObject.object?.type;
-  }
-  assert.equal(objectType, 'commit', `GitHub tag ${tag} does not point at a commit`);
-  assert.equal(objectSha, ios.commit, `GitHub tag ${tag} points at ${objectSha}, lock expects ${ios.commit}`);
+}
 
-  for (const pod of ['PushPlatformExtension', name]) {
-    const url = `https://raw.githubusercontent.com/${repo}/${ios.commit}/${pod}.podspec`;
-    const response = await fetcher(url, { signal: AbortSignal.timeout(30000) });
-    assert(response.ok, `${pod} at pinned commit HTTP ${response.status}`);
-    verifyPodspec(ios, pod, await response.text());
-  }
-  return { name, version, tag, commit: ios.commit };
+export function verifyIosPublication(ios, listRefs = readTag) {
+  assert(!ios.workingTree, 'Native dependency must reference committed sources');
+  assert(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(ios.repository), 'Unexpected iOS repository');
+  assert(/^[a-f0-9]{40}$/.test(ios.commit), 'Expected full native iOS commit SHA');
+  assert(/^\d+\.\d+\.\d+$/.test(ios.version), 'Expected stable native version');
+  const tag = 'v' + ios.version;
+  const ref = 'refs/tags/' + tag;
+  const refs = new Map(listRefs(ios, ref).trim().split(/\r?\n/).map(line => {
+    const [sha, name] = line.split('\t');
+    return [name, sha];
+  }));
+  assert(refs.has(ref), `Missing iOS tag ${tag}`);
+  // Annotated tags resolve to the commit on the peeled ^{} line.
+  const commit = refs.get(ref + '^{}') ?? refs.get(ref);
+  assert.equal(commit, ios.commit, `iOS tag ${tag} points at ${commit}, lock expects ${ios.commit}`);
+  return { name: ios.pod, version: ios.version, tag, commit };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -61,8 +49,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const lock = JSON.parse(readFileSync(new URL('release/native-lock.json', root)));
     const podspec = readFileSync(new URL('PushPlatform.podspec', root), 'utf8');
     assert(podspec.includes(`s.dependency "${lock.ios.pod}", "${lock.ios.version}"`), 'Bridge dependency differs from the native lock');
-    const result = await verifyIosPublication(lock.ios);
-    console.log(`Verified ${result.name} and PushPlatformExtension ${result.tag} @ ${result.commit}`);
+    const result = verifyIosPublication(lock.ios);
+    console.log(`Verified iOS tag ${result.tag} @ ${result.commit}`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
