@@ -16,7 +16,8 @@ end
 
 target 'PushPlatformTestApp' do
   config = use_native_modules!
-
+  pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
+  pod 'PushPlatformSDK', :path => '../node_modules/@pushplatform/react-native/native/ios'
 
   use_react_native!(
     :path => config[:reactNativePath],

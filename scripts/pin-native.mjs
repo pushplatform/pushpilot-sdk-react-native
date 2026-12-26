@@ -14,13 +14,12 @@ const targets = {
 for (const [platform, expected] of Object.entries(targets)) {
   const repo = path.resolve(root, '..', 'pushpilot-sdk-' + platform);
   const git = (...args) => execFileSync('git', ['-C', repo, ...args], {encoding: 'utf8'}).trim();
-  const commit = git('rev-parse', 'HEAD');
-  const atHead = name => git('show', commit + ':' + name);
-  const version = platform === 'android' ? atHead('VERSION')
-    : atHead('PushPlatformSDK.podspec').match(/s\.version\s*=\s*["']([\d.]+)/)?.[1];
-  if (!expected || version !== expected || git('status', '--porcelain', '--', 'Sources', 'sdk/src', 'VERSION', '*.podspec')) {
-    throw new Error('Commit ' + platform + ' SDK ' + expected + ' before updating native-lock.json');
-  }
+  if (!expected) throw new Error('Missing native version for ' + platform);
+  const commit = git('rev-parse', '--verify', 'refs/tags/v' + expected + '^{commit}');
+  const atTag = name => git('show', commit + ':' + name);
+  const version = platform === 'android' ? atTag('VERSION')
+    : atTag('PushPlatformSDK.podspec').match(/s\.version\s*=\s*["']([\d.]+)/)?.[1];
+  if (version !== expected) throw new Error(platform + ' SDK version differs from tag v' + expected);
   const reporter = platform === 'android'
     ? 'sdk/src/main/kotlin/com/pushplatform/sdk/core/DiagnosticReporter.kt'
     : 'Sources/PushPlatformSDK/Core/DiagnosticReporter.swift';

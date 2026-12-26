@@ -22,9 +22,7 @@ Pod::Spec.new do |s|
 
   s.dependency "React-Core"
 
-  # Exact native version. CocoaPods Trunk may not list new specs (read-only trial /
-  # permanent freeze): the app Podfile must pin the same version from git or from
-  # native/ios inside this package (Expo plugin does the path form automatically).
+  # Resolve both native pods from native/ios in this package (see docs/INSTALLATION.md).
   s.dependency "PushPlatformSDK", "2.0.4"
 
   s.swift_version = "5.9"

@@ -1,3 +1,4 @@
+import { verifyPodspec } from './verify-ios-publication.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,6 +40,13 @@ try {
     assert(!path.isAbsolute(name) && !name.split('/').includes('..'), `Unsafe manifest path: ${name}`);
     const contents = fs.readFileSync(path.join(root, 'native', name));
     assert.equal(createHash('sha256').update(contents).digest('hex'), checksum, `Checksum mismatch: ${name}`);
+  }
+  for (const pod of [lock.ios.pod, 'PushPlatformExtension']) {
+    const spec = 'ios/' + pod + '.podspec';
+    assert(manifest.sha256[spec], 'Missing checksum for ' + spec);
+    verifyPodspec(lock.ios, pod, read('native/' + spec));
+    assert(Object.keys(manifest.sha256).some(name =>
+      name.startsWith('ios/Sources/' + pod + '/') && name.endsWith('.swift')), 'Missing Swift sources for ' + pod);
   }
   const prefix = `native/android/maven/${lock.android.group.replaceAll('.', '/')}/${lock.android.artifact}/${lock.android.version}/${lock.android.artifact}-${lock.android.version}`;
   for (const extension of ['aar', 'pom', 'module']) assert(manifest.sha256[`${prefix.slice(7)}.${extension}`], `Missing Android ${extension}`);

@@ -1,6 +1,6 @@
 # Установка PushPilot для React Native и Expo
 
-Установите пакет из npm:
+Установите архив из GitHub Release.
 
 ```sh
 npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.6/pushplatform-react-native-2.0.6.tgz
@@ -42,16 +42,22 @@ APNs entitlement/signing profile. В `initialize()` передайте applicati
 
 ## Bare React Native
 
-Autolinking подключает мост и его нативные зависимости. Отдельные записи
-native SDK в основном target Podfile не добавляются.
+Autolinking подключает мост React Native. Для iOS добавьте две строки внутрь основного `target` в `ios/Podfile` сразу после `config = use_native_modules!`. Замените прежние записи этих pod, если они уже есть.
+
+```ruby
+  pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
+  pod 'PushPlatformSDK', :path => '../node_modules/@pushplatform/react-native/native/ios'
+```
+
+Пути указаны относительно каталога `ios`. Если в монорепозитории `node_modules` находится выше, поправьте оба пути. Для Expo эти строки добавляет плагин.
 
 ```sh
 cd ios
-bundle exec pod install --repo-update
+bundle exec pod install
 ```
 
-Без Bundler выполните `pod install --repo-update`. При обновлении npm-пакета
-выполните `pod update PushPlatform PushPlatformSDK PushPlatformExtension --repo-update`
+Без Bundler выполните `pod install`. При обновлении npm-пакета
+выполните `pod update PushPlatform PushPlatformSDK PushPlatformExtension`
 в каталоге `ios` (с `bundle exec`, если проект использует Bundler). Это обновляет
 только зависимости PushPilot; сохраняйте Podfile.lock приложения.
 Для Expo после обновления npm-пакета повторите `npx expo prebuild` и пересоберите приложение.
@@ -113,7 +119,7 @@ maven {
 
 ```ruby
 target 'PushPlatformNotificationServiceExtension' do
-	pod 'PushPlatformExtension', '>= 2.0.0', '< 3.0'
+	pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
 end
 ```
 
@@ -150,8 +156,7 @@ class NotificationService: UNNotificationServiceExtension {
 
 Удалите `ios.sdkGitUrl` / `ios.sdkGitBranch` из plugin options и запустите prebuild.
 Plugin заменяет собственную старую Pod Git-запись и Maven Local запись.
-Если приватный Pod или `mavenLocal()` добавлялись вручную, замените их по
-инструкции выше; вручную заданный Pod plugin сохраняет.
+Плагин заменяет записи с номером версии. Если вы вручную указали свой Git-источник или путь к другой копии SDK, сначала уберите эту запись из основного target. Замените ручную запись `mavenLocal()` по инструкции выше.
 
 Если отсутствует `native/manifest.json` или Android AAR/iOS Pod, проверьте источник
 пакета и переустановите нужную версию из npm. Native SDK должны находиться внутри

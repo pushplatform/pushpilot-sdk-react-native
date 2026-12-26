@@ -10,12 +10,15 @@ PushPilot подключает push-уведомления к приложени
 `debugMode: true` включает диагностику; для обычной работы используйте `false`.
 
 ```tsx
-await PushPlatform.initialize({
+import PushPilot from '@pushplatform/react-native';
+
+await PushPilot.initialize({
   applicationId: 'YOUR_APPLICATION_UUID',
   debugMode: __DEV__,
 });
 
-await PushPlatform.initialize('YOUR_APPLICATION_UUID');
+// Можно передать только UUID
+// await PushPilot.initialize('YOUR_APPLICATION_UUID');
 ```
 
 ## Установка
@@ -30,6 +33,19 @@ npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/
 ```sh
 npx expo install expo-dev-client
 ```
+
+## Bare React Native
+
+Autolinking подключает мост React Native. Для iOS добавьте две строки внутрь основного `target` в `ios/Podfile` сразу после `config = use_native_modules!`. Замените прежние записи этих pod, если они уже есть.
+
+```ruby
+  pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
+  pod 'PushPlatformSDK', :path => '../node_modules/@pushplatform/react-native/native/ios'
+```
+
+Пути указаны относительно каталога `ios`. Если в монорепозитории `node_modules` находится выше, поправьте оба пути. Для Expo эти строки добавляет плагин.
+
+Выполните `pod install` в каталоге `ios`. Для Android подключите [локальный Maven-репозиторий пакета](docs/INSTALLATION.md#bare-react-native).
 
 ## Настройка Expo
 
@@ -72,12 +88,12 @@ credentials. [Установка Expo и bare React Native](https://github.com/p
 1. **File → New → Target → Notification Service Extension**. **Don't Activate**. Deployment Target как у приложения, не ниже iOS 13.
 2. Bundle ID extension — bundle ID приложения плюс `.PushPlatformNotificationService`. Для `com.example.app` это `com.example.app.PushPlatformNotificationService`.
 3. **App Groups** на обоих target: `group.com.example.app.pushplatform`.
-4. Нативные зависимости основного приложения подключает пакет React Native; отдельные записи для них не нужны.
+4. Проверьте подключение обоих pod в основном target по инструкции выше.
 5. Добавьте target extension и замените `NotificationService.swift` кодом ниже. В extension — `import PushPlatformExtension`, не `import PushPlatformSDK` (иначе `No such module 'PushPlatformSDK'`). Образец: [NotificationService.swift](https://github.com/pushplatform/pushpilot-sdk-ios/blob/main/Sources/PushPlatformNotificationService/NotificationService.swift).
 
 ```ruby
 target 'PushPlatformNotificationServiceExtension' do
-	pod 'PushPlatformExtension', '>= 2.0.0', '< 3.0'
+	pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
 end
 ```
 
@@ -121,10 +137,14 @@ Extension не меняет баннер. При инициализации SDK 
 import PushPilot from '@pushplatform/react-native';
 
 export async function initializePushPilot() {
-  // onRegistrationUpdated можно до initialize. onNotificationOpened /
-  // onNotificationReceived / onNotificationWillDisplay — только после await.
+  // Подпишитесь до инициализации, чтобы обработать ранние события.
   const registration = PushPilot.onRegistrationUpdated((update) => {
-    console.info('Регистрация push-токена обновлена', update.token);
+    if (!update.success) console.warn('Ошибка регистрации', update.error.code);
+  });
+
+  const opened = PushPilot.onNotificationOpened(context => {
+    // Откройте нужный экран через навигацию вашего приложения.
+    console.info('Открыто уведомление', context.notification.notificationId ?? context.notification.id);
   });
 
   try {
@@ -134,13 +154,9 @@ export async function initializePushPilot() {
     });
   } catch (error) {
     registration.remove();
+    opened.remove();
     throw error;
   }
-
-  const opened = PushPilot.onNotificationOpened(notification => {
-    // Откройте нужный экран через навигацию вашего приложения.
-    console.info('Открыто уведомление', notification.id);
-  });
 
   return () => {
     registration.remove();
@@ -197,9 +213,9 @@ RN SDK использует native Device Registry; опция `browserAuth` Web
 
 ### Текущая поставка · 2.0.6
 
-Обновление: `npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/download/v2.0.6/pushplatform-react-native-2.0.6.tgz`, затем в `ios` — `pod update PushPlatform PushPlatformSDK PushPlatformExtension --repo-update`. Сохраняйте Podfile.lock; используйте `bundle exec`, если CocoaPods управляется Bundler. Для Expo повторите prebuild и нативную сборку.
+Установите архив из раздела «Установка». В bare React Native укажите оба пути в `Podfile`, затем выполните в `ios` команду `pod update PushPlatform PushPlatformSDK PushPlatformExtension`. Сохраните `Podfile.lock`. Если CocoaPods управляется Bundler, добавьте `bundle exec` перед командой. Для Expo повторите prebuild и нативную сборку.
 
-`initialize` принимает UUID приложения или options с `applicationId` и `debugMode`; секретный ключ не требуется. Основные нативные SDK подключаются транзитивно через npm-пакет, отдельные app-level записи в Podfile не нужны. Для Notification Service Extension используйте отдельный target из инструкции выше.
+`initialize` принимает UUID приложения или options с `applicationId` и `debugMode`; секретный ключ не требуется. Для Notification Service Extension используйте отдельный target из инструкции выше.
 
 
 Открытие уведомления нативный SDK сообщает сам: при клике, в том числе при холодном старте, он отправляет `PUT /notifications/{id}`; до `initialize` открытие ждет в очереди. В `onNotificationOpened` и `onNotificationWillDisplay` у уведомления есть необязательный `notificationId` — id из ответа `POST /notifications`. Экспорты пакета не изменились: только `PushPlatform`, `SDKError`, `ErrorCode` и типы.

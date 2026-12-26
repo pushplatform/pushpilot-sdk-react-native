@@ -15,44 +15,153 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - run: npm run release:verify-ios
-      - run: node scripts/fetch-native-maven.mjs "$RUNNER_TEMP/pushpilot-maven"
-      - run: npm run test:release
-      - run: npm run typecheck
-      - run: npm test -- --runInBand --watchman=false
-      - run: npm run test:plugin
-      - run: npm run build
-
-  ios-autolinking:
-    needs: package
-    strategy:
-      fail-fast: false
-      # One macOS job at a time — dual pending jobs were cancelled in the runner queue (~15–17m, 0 steps).
-      max-parallel: 1
-      matrix:
-        include:
-          - scenario: current
-            args: '--source --build --upgrade-from 2.0.3 --reinstall'
-          - scenario: current-static
-            args: '--source --linkage static --build'
-    name: ios-autolinking (${{ matrix.scenario }})
-    runs-on: macos-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Read pinned native commits
+        id: native
+        run: |
+          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
+          import fs from 'node:fs';
+          const lock = JSON.parse(fs.readFileSync('release/native-lock.json'));
+          for (const platform of ['android', 'ios']) {
+            if (!/^[a-f0-9]{40}$/.test(lock[platform].commit)) throw new Error('Expected full native commit SHA');
+            console.log(`${platform}=${lock[platform].commit}`);
+          }
+          JS
+      - uses: actions/checkout@v4
+        with:
+          repository: pushplatform/pushpilot-sdk-android
+          ref: ${{ steps.native.outputs.android }}
+          path: .release-sources/android
+          token: ${{ github.token }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pushplatform/pushpilot-sdk-ios
+          ref: ${{ steps.native.outputs.ios }}
+          path: .release-sources/ios
+          token: ${{ github.token }}
+          persist-credentials: false
+      - name: Read the pinned native Gradle version
+        id: gradle_version
+        working-directory: .release-sources/android
+        run: |
+          pushpilot_gradle_version=$(sed -nE 's/^distributionUrl=.*\/gradle-(.+)-(bin|all)\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)
+          test -n "$pushpilot_gradle_version"
+          printf 'value=%s\n' "$pushpilot_gradle_version" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ steps.gradle_version.outputs.value }}
+          cache-provider: basic
+      - name: Fetch the exact publicly published Android artifacts
+        run: node scripts/fetch-native-maven.mjs "$RUNNER_TEMP/pushpilot-maven"
+      - run: npm ci
+      - run: npm run test:release
+      - run: npm run typecheck
+      - run: npm test -- --runInBand --watchman=false
+      - run: npm run test:plugin
+      - name: Stage pinned native payload
+        run: npm run release:stage -- --android-repo .release-sources/android --ios-repo .release-sources/ios --maven-repo "$RUNNER_TEMP/pushpilot-maven"
+      - name: Pack and verify the npm archive
+        run: |
+          mkdir -p dist
+          npm pack --pack-destination dist
+          node scripts/check-package.mjs --archive dist/*.tgz
+          node scripts/verify-distribution.mjs --archive dist/*.tgz --gradle "$(command -v gradle)" --offline
+          cd dist
+          sha256sum *.tgz > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rn-sdk-candidate
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  ios-autolinking:
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - linkage: default
+            args: '--upgrade-from 2.0.5 --reinstall'
+          - linkage: static
+            args: '--expo-pods'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
       - run: gem install cocoapods -v 1.16.2 --no-document
-      - run: npm ci
-      - run: npm run build
-      - run: npm run test:ios-autolinking -- ${{ matrix.args }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: rn-sdk-candidate
+          path: dist
+      - name: Verify the exact archive and build the iOS app
+        run: |
+          test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
+          (cd dist && shasum -a 256 --check SHA256SUMS)
+          node scripts/check-package.mjs --archive dist/*.tgz
+          node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --linkage ${{ matrix.linkage }} --build ${{ matrix.args }}
+
+  github-release:
+    needs: [package, ios-autolinking]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: rn-sdk-candidate
+          path: dist
+      - name: Release the verified archive without moving existing tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
+          (cd dist && sha256sum --check SHA256SUMS)
+          test -f "dist/pushplatform-react-native-$version.tgz"
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded main revision."
+            exit 0
+          fi
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists, leaving it unchanged."
+            exit 0
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            [[ "$(git rev-parse "refs/tags/$tag^{commit}")" == "$GITHUB_SHA" ]] || {
+              echo "::error::$tag belongs to a different commit."
+              exit 1
+            }
+          fi
+          awk -v v="$version" '/^# / {active=($2==v); next} active {print}' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/*.tgz dist/SHA256SUMS dist/source-commit.txt

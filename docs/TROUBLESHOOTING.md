@@ -1,4 +1,4 @@
-# Troubleshooting — React Native SDK 2.0.5
+# Troubleshooting — React Native SDK 2.0.6
 
 ## Native installation
 
@@ -7,13 +7,12 @@ The package declares the matching native iOS and Android dependencies. Rebuild t
 after upgrading; restarting Metro does not update native code. Expo requires a
 native development or production build; Expo Go does not contain the bridge.
 
-For the main iOS application, install the package's native dependencies with `pod install`.
-Autolinking resolves them transitively. Add only the separate Notification Service
+In bare React Native, add both local pods from [the installation guide](INSTALLATION.md#bare-react-native) before running `pod install`. Add a separate Notification Service
 Extension target when needed:
 
 ```ruby
 target 'PushPlatformNotificationServiceExtension' do
-	pod 'PushPlatformExtension', '>= 2.0.0', '< 3.0'
+	pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
 end
 ```
 

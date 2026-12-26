@@ -116,6 +116,15 @@ describe('PushPlatform Core API', () => {
       });
     });
 
+    test('preserves the error code from the native bridge', async () => {
+      mockNativeModule.initialize.mockRejectedValueOnce({
+        code: 'NATIVE_INIT_FAILED',
+        message: 'Initialization failed',
+      });
+      await expect(PushPlatform.initialize('11111111-1111-1111-1111-111111111111'))
+        .rejects.toMatchObject({ code: 'NATIVE_INIT_FAILED' });
+    });
+
     test('should handle native module initialization error', async () => {
       mockNativeModule.initialize.mockRejectedValue(
         new Error('Native initialization failed')

@@ -10,7 +10,7 @@ npm install https://github.com/pushplatform/pushpilot-sdk-react-native/releases/
 Complete the platform setup in [INSTALLATION.md](INSTALLATION.md):
 
 - **Expo:** install `expo-dev-client`, add `@pushplatform/react-native` to the Expo plugins with the PushPilot application UUID, APNs environment and Firebase config, then run `npx expo prebuild` and `npx expo run:android` / `npx expo run:ios`. Use a development build. Expo Go does not include this native bridge.
-- **Bare React Native:** autolinking connects the bridge and native dependencies. Add the bundled Maven repository on Android, then run `pod install` on iOS. Add a separate NSE target only when needed.
+- **Bare React Native:** autolinking connects the bridge. Add the bundled Maven repository on Android. On iOS, add both local pods to the app target and run `pod install`. Add a separate NSE target only when needed.
 
 Initialize once during app startup. Notification listeners may be registered before initialization; early native events are queued for the corresponding JS listener. Await initialization before accessing installation state:
 

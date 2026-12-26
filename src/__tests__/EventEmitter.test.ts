@@ -58,15 +58,22 @@ describe('Event Emitter and Notifications', () => {
       expect(callback).toHaveBeenCalledTimes(1);
     });
 
+    test('accepts a VoIP update without an installation ID or token', () => {
+      const callback = jest.fn();
+      PushPlatform.onRegistrationUpdated(callback);
+      const listener = (NativeEvents.addListener as jest.Mock).mock.calls[0][1];
+      const update: RegistrationUpdate = { success: true, type: 'voip' };
+      listener(update);
+      expect(callback).toHaveBeenCalledWith(update);
+    });
+
     test('should receive failed registration update', () => {
       const callback = jest.fn();
       PushPlatform.onRegistrationUpdated(callback);
 
       const listenerCallback = (NativeEvents.addListener as jest.Mock).mock.calls[0][1];
       const update: RegistrationUpdate = {
-        installationId: 'test-install-fail',
         success: false,
-        type: 'fcm',
         error: { code: 'NETWORK_ERROR', message: 'Network request failed' },
       };
       listenerCallback(update);

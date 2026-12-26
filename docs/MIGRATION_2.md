@@ -64,13 +64,12 @@ Android permissions и системного calling API приложения.
 - Android: `implementation("ru.pushplatform:sdk-android:[2.0.4,3.0)")`.
 - Нативный iOS: установка описана в README iOS SDK.
 
-React Native и Flutter подключают SDK основного приложения транзитивно.
-Отдельные записи native SDK в основном target Podfile не нужны.
+В bare React Native укажите [пути к обоим pod](INSTALLATION.md#bare-react-native) в основном target. Для Expo повторите `npx expo prebuild`.
 Для подтверждений доставки при закрытом iOS-приложении добавьте отдельный NSE target:
 
 ```ruby
 target 'PushPlatformNotificationServiceExtension' do
-	pod 'PushPlatformExtension', '>= 2.0.0', '< 3.0'
+	pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'
 end
 ```
 

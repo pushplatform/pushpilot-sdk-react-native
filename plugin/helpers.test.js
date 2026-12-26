@@ -82,3 +82,32 @@ test('upgrades the generated Maven coordinate without changing user-managed repo
   assert.ok(upgraded.endsWith(userRepository));
   assert.equal(ensureAndroidMavenRepository(upgraded, '../native/android/maven'), upgraded);
 });
+
+test('migrates quoted SDK versions and ignores commented-out pods', () => {
+  for (const entry of [
+    'pod "PushPlatformSDK", "2.0.3"',
+    '# pod \'PushPlatformSDK\'',
+    'pod "PushPlatformExtension", "2.0.3"\n  pod \'PushPlatformSDK\', \'2.0.3\'',
+  ]) {
+    const updated = addIosPodDependency(`target "App" do\n  ${entry}\n  pod "Other"\nend\n`);
+    for (const pod of ['PushPlatformExtension', 'PushPlatformSDK']) {
+      assert.equal(updated.split("pod '" + pod + "', :path =>").length, 2);
+    }
+    assert.doesNotMatch(updated, /2\.0\.3/);
+    assert.match(updated, /pod "Other"/);
+    if (entry.startsWith('#')) assert(updated.includes(entry));
+    assert.equal(addIosPodDependency(updated), updated);
+  }
+});
+
+test('scopes pods to the Expo target and preserves a separate notification extension', () => {
+  const extension = "target 'NSE' do\n  pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'\nend\n";
+  const updated = addIosPodDependency(extension + "target 'App' do\n  use_expo_modules!\nend\n");
+  assert(updated.startsWith(extension));
+  assert.match(updated.slice(extension.length), /pod 'PushPlatformExtension'[\s\S]*pod 'PushPlatformSDK'/);
+  assert.equal(addIosPodDependency(updated), updated);
+});
+
+test('refuses to rewrite custom Podfile sources silently', () => {
+  assert.throws(() => addIosPodDependency("target 'App' do\n  pod 'PushPlatformSDK', :git => 'custom'\nend"), /custom native pod/);
+});

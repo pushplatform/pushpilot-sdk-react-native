@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyNativePodSource } from './verify-ios-publication.mjs';
+import { createRequire } from 'node:module';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lockedIos = JSON.parse(fs.readFileSync(path.join(root, 'release/native-lock.json'))).ios;
@@ -51,9 +51,10 @@ if (!supplied) {
 }
 const installed = path.join(consumer, 'node_modules/@pushplatform/react-native');
 const ios = path.join(consumer, 'ios');
-let podfile = fs.readFileSync(path.join(ios, 'Podfile'), 'utf8');
+const podfilePath = path.join(ios, 'Podfile');
+const podfile = fs.readFileSync(podfilePath, 'utf8');
+const withoutNativePods = podfile.replace(/^  pod 'PushPlatform(?:SDK|Extension)', .*\n/gm, '');
 assert(podfile.includes('use_native_modules!'), 'Probe must use actual RN autolinking');
-assert(!/pod\s+['"]PushPlatformSDK['"]/.test(podfile), 'Explicit native SDK dependency would hide the bare autolinking defect');
 if (!resumeAfterBaseline) assert(!fs.existsSync(path.join(ios, 'Podfile.lock')), 'Probe must start without an existing lockfile');
 else {
   const baseline = fs.readFileSync(path.join(consumer, 'baseline-Podfile.lock'), 'utf8');
@@ -61,28 +62,34 @@ else {
   assert.equal(fs.readFileSync(path.join(ios, 'Podfile.lock'), 'utf8'), baseline, 'Baseline lockfile changed before migration');
 }
 const podEnv = { ...process.env,
-  CP_HOME_DIR: path.join(consumer, '.cocoapods'), CP_CACHE_DIR: path.join(consumer, '.pod-cache'),
+  ...(args.includes('--use-pod-cache') ? {} : { CP_HOME_DIR: path.join(consumer, '.cocoapods'), CP_CACHE_DIR: path.join(consumer, '.pod-cache') }),
   COCOAPODS_DISABLE_STATS: 'true', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
 };
 if (linkage === 'static') podEnv.USE_FRAMEWORKS = 'static';
 else delete podEnv.USE_FRAMEWORKS;
 const installPods = (updating = false) => {
   if (!updating) {
-    run('pod', ['install', '--repo-update'], ios, podEnv);
+    run('pod', ['install', '--no-repo-update'], ios, podEnv);
     return;
   }
   // Unlock only this package's native dependencies during an existing-app upgrade.
-  // Keep the Podfile and unrelated locked dependency versions unchanged.
+  // Keep unrelated locked dependency versions unchanged.
   const lockText = fs.existsSync(path.join(ios, 'Podfile.lock'))
     ? fs.readFileSync(path.join(ios, 'Podfile.lock'), 'utf8')
     : '';
   const names = ['PushPlatform', 'PushPlatformSDK'].filter((name) => lockText.includes(`${name} (`));
   if (lockText.includes('PushPlatformExtension (')) names.push('PushPlatformExtension');
-  if (names.length) run('pod', ['update', ...names, '--repo-update'], ios, podEnv);
-  run('pod', ['install', '--repo-update'], ios, podEnv);
+  if (names.length) run('pod', ['update', ...names, '--no-repo-update'], ios, podEnv);
+  run('pod', ['install', '--no-repo-update'], ios, podEnv);
 };
 if (upgradeFrom && !resumeAfterBaseline) {
-  installPods();
+  // Earlier versions used Trunk. Apply the documented Podfile migration only after the baseline.
+  fs.writeFileSync(podfilePath, withoutNativePods);
+  try {
+    installPods();
+  } finally {
+    fs.writeFileSync(podfilePath, podfile);
+  }
   const baseline = fs.readFileSync(path.join(ios, 'Podfile.lock'), 'utf8');
   assert(baseline.includes(`PushPlatform (${upgradeFrom})`), 'Baseline package was not installed');
   fs.copyFileSync(path.join(ios, 'Podfile.lock'), path.join(consumer, 'baseline-Podfile.lock'));
@@ -98,6 +105,10 @@ const nativeRequirement = evaluatedSpec.dependencies[lockedIos.pod];
 assert.equal(nativeRequirement?.length, 1, 'Expected a single exact native requirement');
 assert.equal(nativeRequirement[0].replace(/^=\s*/, ''), lockedIos.version, 'Evaluated native dependency differs from the source lock');
 
+if (args.includes('--expo-pods')) {
+  const { addIosPodDependency } = createRequire(import.meta.url)(path.join(installed, 'plugin/helpers.js'));
+  fs.writeFileSync(podfilePath, addIosPodDependency(withoutNativePods));
+}
 installPods(Boolean(upgradeFrom));
 if (args.includes('--reinstall')) {
   run('npm', ['uninstall', '--no-audit', '--no-fund', '@pushplatform/react-native'], consumer);
@@ -105,7 +116,7 @@ if (args.includes('--reinstall')) {
   installPods();
 }
 const lock = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.load_file(ARGV[0]))', path.join(ios, 'Podfile.lock')], { encoding: 'utf8' }));
-const native = JSON.parse(fs.readFileSync(path.join(root, 'release/native-lock.json'))).ios;
+const native = lockedIos;
 if (upgradeFrom) {
   const baseline = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.load_file(ARGV[0]))', path.join(consumer, 'baseline-Podfile.lock')], { encoding: 'utf8' }));
   const unrelated = values => values.map(pod => typeof pod === 'string' ? pod : Object.keys(pod)[0])
@@ -124,13 +135,10 @@ assert(
   'Locked PushPlatformExtension pod is missing from Podfile.lock',
 );
 for (const podName of [native.pod, 'PushPlatformExtension']) {
-  verifyNativePodSource(lock, podName, native, { source: args.includes('--source') });
+  const source = lock['EXTERNAL SOURCES']?.[podName]?.path;
+  assert(source, podName + ' must use the bundled sources');
+  assert.equal(fs.realpathSync(path.resolve(ios, source)), fs.realpathSync(path.join(installed, 'native/ios')));
 }
-assert(fs.existsSync(path.join(ios, 'Pods', native.pod, 'Sources/PushPlatformSDK/Core/DeviceMetadata.swift')), 'New native source was not downloaded');
-assert(
-  fs.existsSync(path.join(ios, 'Pods', 'PushPlatformExtension', 'Sources/PushPlatformExtension/PushPlatformExtension.swift')),
-  'PushPlatformExtension sources are missing from the locked native SDK',
-);
 console.log(`Bare RN autolinking passed: PushPlatform ${sourcePackage.version} → CocoaPods ${native.pod} + PushPlatformExtension ${native.version}; linkage=${linkage}.`);
 if (args.includes('--build')) {
   run('xcodebuild', ['-workspace', 'PushPlatformTestApp.xcworkspace', '-scheme', 'PushPlatformTestApp', '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', path.join(consumer, 'DerivedData'), '-jobs', '2', 'CODE_SIGNING_ALLOWED=NO', 'build'], ios, podEnv);

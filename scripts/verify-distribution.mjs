@@ -21,6 +21,14 @@ try {
   // Only install this local tarball; native probes do not need RN/Expo peer packages.
   execFileSync('npm', ['install', '--offline', '--legacy-peer-deps', '--no-audit', '--no-fund', '--package-lock=false', '--cache', path.join(consumer, 'npm-cache'), archive], { cwd: consumer, stdio: 'inherit' });
   const sdk = path.join(consumer, 'node_modules/@pushplatform/react-native');
+  // Check the example as an external consumer, against the declarations in the tarball.
+  const readme = fs.readFileSync(path.join(sdk, 'README.md'), 'utf8');
+  const example = readme.match(/```tsx\s+(import PushPilot from [^`]+?export async function initializePushPilot[^`]+)```/);
+  if (!example) throw new Error('Missing React Native quick-start example in README');
+  fs.writeFileSync(path.join(consumer, 'example.ts'), 'declare const __DEV__: boolean;\n' + example[1]);
+  execFileSync(process.execPath, [path.join(repository, 'node_modules/typescript/bin/tsc'),
+    '--noEmit', '--strict', '--skipLibCheck', '--target', 'ES2020', '--module', 'Node16',
+    'example.ts'], { cwd: consumer, stdio: 'inherit' });
   const manifest = JSON.parse(fs.readFileSync(path.join(sdk, 'native/manifest.json')));
   const coordinate = `${manifest.android.group}:${manifest.android.artifact}:${manifest.android.version}`;
   const aarName = `${manifest.android.artifact}-${manifest.android.version}.aar`;
@@ -62,7 +70,7 @@ tasks.register('verifyBundledSDK') {
   if (args.includes('--ios')) {
     const ios = path.join(consumer, 'ios');
     fs.mkdirSync(ios);
-    const podfile = helpers.addIosPodDependency("platform :ios, '13.0'\ninstall! 'cocoapods', :integrate_targets => false\ntarget 'DistributionProbe' do\nend\n");
+    const podfile = helpers.addIosPodDependency("platform :ios, '13.0'\ninstall! 'cocoapods', :integrate_targets => false\ntarget 'DistributionProbe' do\n  pod \"PushPlatformSDK\", \"2.0.3\"\nend\ntarget 'NotificationServiceExtension' do\n  pod 'PushPlatformExtension', :path => '../node_modules/@pushplatform/react-native/native/ios'\nend\n");
     if (/:git|:branch/.test(podfile)) throw new Error('Private Git leaked into the consumer Podfile');
     fs.writeFileSync(path.join(ios, 'Podfile'), podfile);
     execFileSync('pod', ['install', '--no-repo-update'], { cwd: ios, stdio: 'inherit' });

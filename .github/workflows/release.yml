@@ -1,158 +1,24 @@
-name: Prepare / publish React Native SDK
+name: Publish React Native SDK to npm
 
-# No publication on push, tag creation or release creation.
 on:
   workflow_dispatch:
     inputs:
-      publish:
-        description: 'Publish the prepared tarball to npm (requires a vVERSION tag and npm-release environment)'
-        type: boolean
-        default: false
       dist_tag:
-        description: 'npm dist-tag'
+        description: 'npm dist-tag (select the verified vVERSION tag above)'
         type: choice
-        options:
-          - next
-          - latest
-        default: next
+        options: [latest, next]
+        default: latest
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: rn-sdk-release-${{ github.ref }}
+  group: rn-sdk-publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    # Keep private native checkout credentials out of ordinary PR CI.
-    environment: sdk-release-build
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Require publicly resolvable native iOS dependency
-        run: node scripts/verify-ios-publication.mjs
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Set up Android SDK for the pinned native build
-        uses: android-actions/setup-android@v3
-        with:
-          # Pinned native SDK: compileSdk 34, AGP 8.11.1 (Build Tools 35.0.0).
-          # Override the action default so sdkmanager never requests obsolete 'tools'.
-          packages: 'platform-tools platforms;android-34 build-tools;35.0.0'
-      - name: Read pinned native commits
-        id: native
-        run: |
-          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
-          import fs from 'node:fs';
-          const lock = JSON.parse(fs.readFileSync('release/native-lock.json'));
-          for (const platform of ['android', 'ios']) {
-            if (!/^[a-f0-9]{40}$/.test(lock[platform].commit)) throw new Error('Expected full native commit SHA');
-            console.log(`${platform}=${lock[platform].commit}`);
-          }
-          JS
-      - uses: actions/checkout@v4
-        with:
-          repository: pushplatform/pushpilot-sdk-android
-          ref: ${{ steps.native.outputs.android }}
-          path: .release-sources/android
-          token: ${{ github.token }}
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: pushplatform/pushpilot-sdk-ios
-          ref: ${{ steps.native.outputs.ios }}
-          path: .release-sources/ios
-          token: ${{ github.token }}
-          persist-credentials: false
-      - name: Read the pinned native Gradle version
-        id: gradle_version
-        working-directory: .release-sources/android
-        run: |
-          pushpilot_gradle_version=$(sed -nE 's/^distributionUrl=.*\/gradle-(.+)-(bin|all)\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)
-          test -n "$pushpilot_gradle_version"
-          printf 'value=%s\n' "$pushpilot_gradle_version" >> "$GITHUB_OUTPUT"
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: ${{ steps.gradle_version.outputs.value }}
-          cache-provider: basic
-      - name: Fetch the exact publicly published Android artifacts
-        run: node scripts/fetch-native-maven.mjs "$RUNNER_TEMP/pushpilot-maven"
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test -- --runInBand --watchman=false
-      - run: npm run test:plugin
-      - name: Stage pinned native payload
-        run: npm run release:stage -- --android-repo .release-sources/android --ios-repo .release-sources/ios --maven-repo "$RUNNER_TEMP/pushpilot-maven"
-      - name: Pack and verify the exact distribution archive
-        run: |
-          mkdir -p dist
-          npm pack --pack-destination dist --json > dist/pack.raw.json
-          node --input-type=module -e 'import fs from "node:fs"; const raw = fs.readFileSync("dist/pack.raw.json","utf8"); const start = raw.indexOf("["); const end = raw.lastIndexOf("]"); if (start < 0 || end < start) throw new Error(raw); fs.writeFileSync("dist/pack.json", raw.slice(start, end + 1));'
-          node scripts/check-package.mjs --archive "$(node -p "'dist/' + require('./dist/pack.json')[0].filename")"
-          sha256sum dist/*.tgz > dist/SHA256SUMS
-          cp native/manifest.json dist/native-manifest.json
-          printf '%s\n' "$GITHUB_SHA" > dist/source-commit.txt
-      - name: Resolve bundled SDK from an external npm consumer
-        run: node scripts/verify-distribution.mjs --archive "$(node -p "'dist/' + require('./dist/pack.json')[0].filename")" --gradle "$(command -v gradle)"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rn-sdk-candidate
-          path: dist/
-          if-no-files-found: error
-          retention-days: 30
-
-
-  verify-ios:
-    needs: prepare
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - linkage: default
-            args: '--upgrade-from 2.0.3 --reinstall'
-          - linkage: static
-            args: ''
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.3'
-      - run: gem install cocoapods -v 1.16.2 --no-document
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: rn-sdk-candidate
-          path: dist
-      - name: Verify the exact archive and source identity
-        run: |
-          test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
-          shasum -a 256 --check dist/SHA256SUMS
-          node scripts/check-package.mjs --archive "$(node -p "'dist/' + require('./dist/pack.json')[0].filename")"
-      - name: Install and build the exact candidate through ordinary CocoaPods
-        run: node scripts/verify-ios-autolinking.mjs --archive "$(node -p "'dist/' + require('./dist/pack.json')[0].filename")" --linkage ${{ matrix.linkage }} --build ${{ matrix.args }}
-
   publish:
-    # Require explicit boolean opt-in; a non-empty string 'false' must not enable publishing.
-    # Reject branch runs before requesting the npm-release environment or an OIDC token.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && startsWith(github.ref, 'refs/tags/v') }}
-    needs: [prepare, verify-ios]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: npm-release
     permissions:
@@ -165,26 +31,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Require a version tag
+      - name: Download the GitHub Release verified by CI
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test "$GITHUB_REF" = "refs/tags/v$(node -p "require('./package.json').version")"
-      - uses: actions/download-artifact@v4
-        with:
-          name: rn-sdk-candidate
-          path: dist
-      - name: Verify candidate integrity and source identity
-        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+          archive="pushplatform-react-native-$version.tgz"
+          gh release download "$GITHUB_REF_NAME" --dir dist -p "$archive" -p SHA256SUMS -p source-commit.txt
           test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
-          sha256sum --check dist/SHA256SUMS
-          node scripts/check-package.mjs --archive "$(node -p "'dist/' + require('./dist/pack.json')[0].filename")"
+          (cd dist && sha256sum --check SHA256SUMS)
+          node scripts/check-package.mjs --archive "dist/$archive"
+          echo "ARCHIVE=$GITHUB_WORKSPACE/dist/$archive" >> "$GITHUB_ENV"
       - name: Install OIDC-capable npm CLI
         run: npm install --global npm@11.15.0
       - name: Publish the verified archive through npm trusted publishing
         env:
           RELEASE_DIST_TAG: ${{ inputs.dist_tag }}
-        # Use an empty working directory: do not execute source package lifecycle scripts.
-        # No NODE_AUTH_TOKEN / NPM_TOKEN — publish via npm OIDC trusted publishing only.
         run: |
-          archive="$GITHUB_WORKSPACE/$(node -p "'dist/' + require('./dist/pack.json')[0].filename")"
           cd "$RUNNER_TEMP"
-          npm publish "$archive" --access public --tag "$RELEASE_DIST_TAG" --ignore-scripts
+          npm publish "$ARCHIVE" --access public --tag "$RELEASE_DIST_TAG" --ignore-scripts
