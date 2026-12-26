@@ -25,9 +25,37 @@ if (supplied) {
   assert(supplied.startsWith(fs.realpathSync(os.tmpdir()) + path.sep), 'Existing probe must be inside the temporary directory');
   assert(path.basename(supplied).startsWith('pushpilot-rn-cocoapods-regression-'), 'Only a controlled regression probe can be reused');
 }
+const buildOnly = args.includes('--build-only');
+assert(!buildOnly || supplied, '--build-only requires the prepared --consumer directory');
 const consumer = supplied || fs.mkdtempSync(path.join(os.tmpdir(), 'pushpilot-rn-cocoapods-regression-'));
 console.log(`Isolated iOS autolinking consumer: ${consumer}`);
-const run = (program, params, cwd, env = process.env) => execFileSync(program, params, { cwd, env, stdio: 'inherit' });
+const run = (program, params, cwd, env = process.env) => {
+  console.log(`[${new Date().toISOString()}] ${program} ${params.join(' ')}`);
+  execFileSync(program, params, { cwd, env, stdio: 'inherit' });
+};
+const ios = path.join(consumer, 'ios');
+function buildApp() {
+  const arch = os.arch() === 'x64' ? 'x86_64' : os.arch();
+  assert(['x86_64', 'arm64'].includes(arch), 'Expected a macOS simulator host');
+  const env = { ...process.env };
+  if (linkage === 'static') env.USE_FRAMEWORKS = 'static';
+  else delete env.USE_FRAMEWORKS;
+  run('xcodebuild', [
+    '-workspace', 'PushPlatformTestApp.xcworkspace', '-scheme', 'PushPlatformTestApp',
+    '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS Simulator',
+    '-derivedDataPath', path.join(consumer, 'DerivedData'), '-jobs', '2', '-quiet',
+    `ARCHS=${arch}`, 'ONLY_ACTIVE_ARCH=YES', 'COMPILER_INDEX_STORE_ENABLE=NO', 'CODE_SIGNING_ALLOWED=NO', 'build',
+  ], ios, env);
+  console.log(`iOS app built successfully (linkage=${linkage}, simulator=${arch})`);
+}
+if (buildOnly) {
+  buildApp();
+  // Free the first app's Xcode outputs before installing the static app on the same runner.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    fs.rmSync(path.join(consumer, 'DerivedData'), { recursive: true, force: true });
+  }
+  process.exit(0);
+}
 const sourcePackage = JSON.parse(fs.readFileSync(path.join(root, 'package.json')));
 if (!supplied) {
   const template = path.join(root, 'TestApp/PushPlatformTestApp');
@@ -50,7 +78,6 @@ if (!supplied) {
   run('npm', ['install', '--no-audit', '--no-fund'], consumer);
 }
 const installed = path.join(consumer, 'node_modules/@pushplatform/react-native');
-const ios = path.join(consumer, 'ios');
 const podfilePath = path.join(ios, 'Podfile');
 const podfile = fs.readFileSync(podfilePath, 'utf8');
 const withoutNativePods = podfile.replace(/^  pod 'PushPlatform(?:SDK|Extension)', .*\n/gm, '');
@@ -140,7 +167,6 @@ for (const podName of [native.pod, 'PushPlatformExtension']) {
   assert.equal(fs.realpathSync(path.resolve(ios, source)), fs.realpathSync(path.join(installed, 'native/ios')));
 }
 console.log(`Bare RN autolinking passed: PushPlatform ${sourcePackage.version} → CocoaPods ${native.pod} + PushPlatformExtension ${native.version}; linkage=${linkage}.`);
-if (args.includes('--build')) {
-  run('xcodebuild', ['-workspace', 'PushPlatformTestApp.xcworkspace', '-scheme', 'PushPlatformTestApp', '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', path.join(consumer, 'DerivedData'), '-jobs', '2', 'CODE_SIGNING_ALLOWED=NO', 'build'], ios, podEnv);
-}
+if (args.includes('--build')) buildApp();
+if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `consumer=${consumer}\n`);
 console.log(`Retained probe for inspection/build: ${consumer}`);

@@ -124,10 +124,26 @@ jobs:
           test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
           (cd dist && shasum -a 256 --check SHA256SUMS)
           node scripts/check-package.mjs --archive dist/*.tgz
-      - name: Build after upgrading from 2.0.5 and reinstalling
-        run: node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --linkage default --build --upgrade-from 2.0.5 --reinstall
-      - name: Build with static frameworks and Expo pods
-        run: node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --linkage static --build --expo-pods
+      - name: Install, upgrade from 2.0.5 and reinstall
+        id: bare
+        timeout-minutes: 20
+        run: node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --use-pod-cache --upgrade-from 2.0.5 --reinstall
+      - name: Build the upgraded iOS app
+        timeout-minutes: 25
+        env:
+          CONSUMER: ${{ steps.bare.outputs.consumer }}
+        run: |
+          node scripts/verify-ios-autolinking.mjs --build-only --consumer "$CONSUMER"
+          df -h .
+      - name: Install static frameworks and Expo pods
+        id: expo
+        timeout-minutes: 15
+        run: node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --use-pod-cache --linkage static --expo-pods
+      - name: Build the static iOS app
+        timeout-minutes: 25
+        env:
+          CONSUMER: ${{ steps.expo.outputs.consumer }}
+        run: node scripts/verify-ios-autolinking.mjs --build-only --consumer "$CONSUMER" --linkage static
 
   github-release:
     needs: [package, ios-autolinking]
