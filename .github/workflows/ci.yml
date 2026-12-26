@@ -4,6 +4,15 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner for a manual retry (main releases after all checks pass)'
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-latest
 permissions:
   contents: read
 concurrency:
@@ -92,17 +101,9 @@ jobs:
 
   ios-autolinking:
     needs: package
-    runs-on: macos-latest
+    # Request a runner once. Both builds use separate temporary app directories.
+    runs-on: ${{ inputs.runner == 'macos-latest' && 'macos-latest' || 'macos-26-intel' }}
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - linkage: default
-            args: '--upgrade-from 2.0.5 --reinstall'
-          - linkage: static
-            args: '--expo-pods'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,16 +119,19 @@ jobs:
         with:
           name: rn-sdk-candidate
           path: dist
-      - name: Verify the exact archive and build the iOS app
+      - name: Verify the exact CI archive
         run: |
           test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
           (cd dist && shasum -a 256 --check SHA256SUMS)
           node scripts/check-package.mjs --archive dist/*.tgz
-          node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --linkage ${{ matrix.linkage }} --build ${{ matrix.args }}
+      - name: Build after upgrading from 2.0.5 and reinstalling
+        run: node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --linkage default --build --upgrade-from 2.0.5 --reinstall
+      - name: Build with static frameworks and Expo pods
+        run: node scripts/verify-ios-autolinking.mjs --archive dist/*.tgz --linkage static --build --expo-pods
 
   github-release:
     needs: [package, ios-autolinking]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write

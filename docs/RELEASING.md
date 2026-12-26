@@ -7,3 +7,7 @@
 5. Для публикации в npm откройте Actions → Publish React Native SDK to npm → Run workflow. Выберите тег версии в разделе Tags и канал `latest` или `next`. Запуск с ветки пропускает публикацию. Нужен настроенный npm Trusted Publisher для `release.yml` и окружения `npm-release`. Workflow сверяет архив с коммитом и контрольной суммой из GitHub Release.
 
 Для ручной публикации с компьютера скачайте архив и SHA256SUMS из одного GitHub Release. Проверьте их командой `shasum -a 256 -c SHA256SUMS` и выполните `npm publish ./pushplatform-react-native-X.Y.Z.tgz --access public --ignore-scripts`, указав номер версии. Используйте один способ публикации.
+
+## Если GitHub не выделил Mac
+
+Обе сборки iOS выполняются на одном `macos-26-intel`. Если GitHub отменил задание до первого шага из-за очереди, откройте Actions → react-native-sdk-ci → Run workflow, выберите `main` и `macos-latest`. Новый коммит для этого не нужен. При ручном запуске на актуальной вершине `main` после всех проверок создаётся GitHub Release. Публикация в npm остаётся отдельной.
