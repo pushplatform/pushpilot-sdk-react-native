@@ -99,7 +99,7 @@ class PushPlatformBridge: RCTEventEmitter {
                 }
                 options.environment = environment
             }
-            PushPlatform.shared.setDiagnosticWrapper("rn_ios", version: "2.0.6")
+            PushPlatform.shared.setDiagnosticWrapper("rn_ios", version: "2.0.7")
             PushPlatform.shared.initialize(options) { result in
                 switch result {
                 case .success(let installationID):

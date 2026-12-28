@@ -46,6 +46,12 @@ dependencies {
 
     // Resolved from native/android/maven inside this npm package.
     api "ru.pushplatform:sdk-android:2.0.5"
+    // A selected adapter brings a matching newer core through Gradle conflict resolution.
+    ["rustore", "huawei"].each { channel ->
+        if (project.findProperty("pushpilot.$channel") == "true") {
+            implementation "ru.pushplatform:sdk-android-$channel:2.0.6"
+        }
+    }
 
     testImplementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     testImplementation "junit:junit:4.13.2"

@@ -1,5 +1,7 @@
 # Quick Start
 
+Перед подключением SDK [зарегистрируйте приложение у провайдера и получите ключи](../README.md#ключи-и-сертификаты).
+
 Install `@pushplatform/react-native`:
 
 ```sh

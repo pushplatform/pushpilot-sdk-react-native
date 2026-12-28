@@ -21,6 +21,61 @@ await PushPilot.initialize({
 // await PushPilot.initialize('YOUR_APPLICATION_UUID');
 ```
 
+## Ключи и сертификаты
+
+В кабинете PushPilot выберите приложение и откройте «Интеграция» → «Push-провайдеры». Настройте только нужные каналы. Если в команде уже есть действующие ключи, используйте их с разрешения владельца.
+
+> Закрытые ключи, пароли и сервисные токены храните в защищенном месте. Не добавляйте их в приложение, примеры кода или Git.
+
+### Apple · APNs
+
+#### Регистрация приложения
+
+1. Войдите с Apple Account и [вступите в Apple Developer Program](https://developer.apple.com/programs/enroll/) как физическое лицо или организация. Если компания уже участвует в программе, попросите приглашение в ее команду. Для выпуска ключа или сертификата нужна роль Account Holder или Admin.
+2. В Certificates, Identifiers & Profiles откройте Identifiers. Выберите существующий или [зарегистрируйте новый App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id/) с точным Bundle ID из Xcode. Включите Push Notifications для App ID и в Xcode → Signing & Capabilities у приложения.
+3. Выберите один способ авторизации. Для нового подключения рекомендуем ключ `.p8`. Если уже используете сертификат APNs, подойдет `.p12`.
+
+#### Ключ .p8
+
+1. В Apple Developer откройте Keys → «+». Задайте имя, включите Apple Push Notification service и нажмите Configure. Выберите окружение, соответствующее подписи сборки. Для ключа Topic Specific укажите нужные темы приложения.
+2. [Зарегистрируйте ключ](https://developer.apple.com/help/account/keys/create-a-private-key) и нажмите Download. Сохраните файл `.p8` в защищенном месте. Повторно скачать его нельзя.
+3. Скопируйте Key ID из карточки ключа и [Team ID](https://developer.apple.com/help/glossary/team-id/) из Membership details. В PushPilot выберите APNs → «Ключ .p8», укажите Bundle ID, Team ID и Key ID, загрузите файл и сохраните настройки.
+
+#### Сертификат .p12
+
+1. На Mac откройте «Связку ключей». Через Ассистент сертификации [создайте запрос CSR](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/) и сохраните его на диск.
+2. В Apple Developer откройте Certificates → «+», выберите Apple Push Notification service SSL для нужного App ID и загрузите CSR. [Скачайте сертификат](https://developer.apple.com/help/account/capabilities/communicate-with-apns-using-a-tls-certificate) и откройте файл `.cer` на том же Mac.
+3. В разделе «Мои сертификаты» выберите сертификат APNs вместе с его закрытым ключом. Экспортируйте их в `.p12` и задайте пароль. Если ключа под сертификатом нет, откройте связку ключей, в которой создавали CSR.
+4. В PushPilot выберите APNs → «Сертификат .p12», укажите Bundle ID, загрузите файл и введите пароль экспорта. Обновите сертификат до истечения срока действия.
+
+### Google · FCM
+
+1. Войдите в [Firebase Console](https://console.firebase.google.com/) с аккаунтом Google. Создайте проект или откройте существующий. Выберите Android и [зарегистрируйте приложение](https://firebase.google.com/docs/android/setup) с точным `applicationId` из Gradle.
+2. Скачайте `google-services.json` и положите его в модуль приложения рядом с `build.gradle` или `build.gradle.kts`. В нативном проекте это обычно `app/`, во Flutter и React Native — `android/app/`.
+3. В Project settings → Cloud Messaging проверьте, что включен Firebase Cloud Messaging API (V1). Если он отключен, откройте управление API в Google Cloud и включите его для этого проекта.
+4. В Project settings → Service accounts выберите [Generate new private key](https://firebase.google.com/docs/admin/setup) → Generate key. Загрузите полученный **Service Account JSON** в PushPilot → FCM. Этот файл содержит закрытый ключ и остается на сервере.
+
+> Оба JSON-файла должны относиться к одному проекту Firebase. В приложение попадает только `google-services.json`.
+
+### RuStore Push
+
+**Подпись для RuStore и Huawei.** В каталоге Android-проекта выполните `./gradlew :app:signingReport` и найдите SHA-256 нужной сборки. Если магазин переподписывает приложение, возьмите отпечаток из его консоли. Нужен [сертификат установленной версии](https://developer.android.com/studio/publish/app-signing).
+
+1. [Зарегистрируйтесь в RuStore Консоли](https://www.rustore.ru/help/developers/developer-account/registration-developer) как физическое лицо или от имени компании. Пройдите подтверждение для выбранного типа аккаунта.
+2. В [RuStore Консоли](https://console.rustore.ru/) откройте Инструменты → Push-уведомления → Проекты → [Создать проект](https://www.rustore.ru/help/sdk/push-notifications/test-push-notifications). Укажите название, имя пакета и отпечаток SHA-256 сертификата подписи приложения.
+3. Сохраните проект и скопируйте [ID проекта и сервисный токен](https://www.rustore.ru/help/sdk/push-notifications/send-push-notifications) в PushPilot → RuStore Push. Для приложения понадобится только ID проекта. Укажите его в `AndroidManifest.xml` в поле `com.pushplatform.rustore.project_id`.
+
+### Huawei Push Kit
+
+1. Создайте HUAWEI ID или войдите с существующим. [Зарегистрируйтесь как разработчик](https://developer.huawei.com/consumer/en/doc/start/registration-and-verification-0000001053628148/) и пройдите проверку личности или организации.
+2. В [AppGallery Connect](https://developer.huawei.com/consumer/en/service/josp/agc/index.html) откройте My projects, выберите или создайте проект и добавьте Android-приложение. Укажите имя пакета из Gradle и SHA-256 сертификата подписи.
+3. В Project settings → Manage APIs включите Push Kit. В General information найдите App ID и данные OAuth 2.0 для отправки с сервера. В PushPilot → Huawei Push Kit сохраните **App ID**, **Client ID** и **Client Secret**.
+4. Скачайте актуальный [agconnect-services.json](https://developer.huawei.com/consumer/en/doc/appgallery-connect-Guides/agc-remoteconfig-obtain-files-0000001332958069/) для Android, по возможности выбрав Do not include key. Поместите файл в модуль приложения и [подключите плагин AppGallery Connect](https://developer.huawei.com/consumer/en/doc/tools-guides/push-integration-0000001070929216/). Не публикуйте файл с секретами в Git.
+
+### Проверка подключения
+
+После подключения SDK разрешите уведомления на своем устройстве. Проверьте активную подписку в «Аудитория» → «Пользователи и устройства» → «Подписки». Отправьте одно уведомление на эту установку и проверьте результат в «Отправках». При сохранении PushPilot проверяет формат данных. Успешная отправка подтверждает доступ к провайдеру.
+
 ## Установка
 
 ```sh
@@ -239,3 +294,31 @@ const subscription = PushPlatform.onRegistrationUpdated(update => {
 // При завершении работы с обработчиком
 subscription.remove();
 ```
+
+## RuStore Push и Huawei Push Kit
+
+Дополнительные каналы доступны для Android API 23+. Обычная установка с FCM остается прежней.
+[Настройка провайдеров и проверка доставки](https://pushpilot.ru/docs/quick-start/react-native/android-channels).
+
+Включите нужные модули в `android/gradle.properties` и пересоберите приложение.
+Для этого режима Gradle выберет общее ядро 2.0.6 через зависимости адаптеров.
+
+```properties
+pushpilot.rustore=true
+pushpilot.huawei=true
+```
+
+Подключите GitHub Maven и репозитории выбранных провайдеров там же, где объявлены Google и Maven Central. Для сборок с централизованными репозиториями это `dependencyResolutionManagement.repositories` в settings.gradle. Если приложение использует `allprojects.repositories` в android/build.gradle, добавьте их туда. Для Groovy используйте блоки `maven { url = uri("…") }`.
+
+```kotlin
+maven("https://raw.githubusercontent.com/pushplatform/pushpilot-sdk-android/maven/") {
+    content { includeGroup("ru.pushplatform") }
+}
+maven("https://nexus-external.rustore.ru/repository/maven-rustore-exposed/")
+maven("https://developer.huawei.com/repo/")
+```
+
+- RuStore — в `<application>` добавьте `<meta-data android:name="com.pushplatform.rustore.project_id" android:value="YOUR_PROJECT_ID" />`. Сверьте package name и подпись с проектом RuStore.
+- Huawei — включите Push Kit в AppGallery Connect, настройте SHA-256, подключите плагин `com.huawei.agconnect` и добавьте `agconnect-services.json` в модуль приложения.
+- Сервисный токен RuStore и Client Secret Huawei задаются в кабинете PushPilot. Не добавляйте их в приложение.
+- По умолчанию для одной установки выбирается один канал в порядке FCM, Huawei, RuStore. Меняйте приоритет в настройках приложения. Android-вызовы VoIP используют FCM.
